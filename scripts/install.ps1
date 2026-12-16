@@ -6,6 +6,15 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
+Write-Host "=== Parando instâncias em execução (se houver) ===" -ForegroundColor Cyan
+Get-Process -Name "Ipv6Watchdog.Tray" -ErrorAction SilentlyContinue | Stop-Process -Force
+$existing = Get-Service -Name "Ipv6WatchdogService" -ErrorAction SilentlyContinue
+if ($existing) {
+    Stop-Service -Name "Ipv6WatchdogService" -Force -ErrorAction SilentlyContinue
+    sc.exe delete "Ipv6WatchdogService" | Out-Null
+    Start-Sleep -Seconds 2
+}
+
 Write-Host "=== Publicando IPv6 Watchdog Service e Tray ===" -ForegroundColor Cyan
 $ServiceOut = Join-Path $InstallDir "Service"
 $TrayOut    = Join-Path $InstallDir "Tray"
@@ -26,14 +35,6 @@ if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | O
 if (-not (Test-Path $ConfigPath)) {
     Copy-Item "$RepoRoot\config.example.json" $ConfigPath
     Write-Host "Arquivo criado em $ConfigPath (configure a senha do modem pelo Tray ou editando o JSON)." -ForegroundColor Yellow
-}
-
-# Remove serviço antigo se existir
-$existing = Get-Service -Name "Ipv6WatchdogService" -ErrorAction SilentlyContinue
-if ($existing) {
-    Stop-Service -Name "Ipv6WatchdogService" -Force -ErrorAction SilentlyContinue
-    sc.exe delete "Ipv6WatchdogService" | Out-Null
-    Start-Sleep -Seconds 2
 }
 
 Write-Host "=== Instalando Serviço do Windows ===" -ForegroundColor Cyan
