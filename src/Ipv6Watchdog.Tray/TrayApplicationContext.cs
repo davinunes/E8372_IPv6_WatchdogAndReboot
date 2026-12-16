@@ -12,6 +12,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private readonly ToolStripMenuItem _statusItem = new("Status: Conectando ao serviço...") { Enabled = false };
     private readonly ToolStripMenuItem _localIpItem = new("IPv6 Local: -") { Enabled = false };
+    private readonly ToolStripMenuItem _signalItem = new("Sinal 4G: -") { Enabled = false };
     private readonly ToolStripMenuItem _pauseResumeItem = new("Pausar Monitoramento");
 
     private WatchdogStatusDto? _lastStatus;
@@ -24,6 +25,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(_statusItem);
         menu.Items.Add(_localIpItem);
+        menu.Items.Add(_signalItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Testar Agora", null, async (_, _) => await SendCommandAsync("TestNow"));
         menu.Items.Add("Reiniciar Modem Agora", null, async (_, _) => await ConfirmAndRebootAsync());
@@ -60,6 +62,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _notifyIcon.Text = "IPv6 Watchdog — Serviço parado";
             _statusItem.Text = "Status: Serviço offline";
             _localIpItem.Text = "IPv6 Local: -";
+            _signalItem.Text = "Sinal 4G: -";
 
             if (!_serviceOfflineNotified)
             {
@@ -88,11 +91,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
 
         _notifyIcon.Icon = GetOrCreateIcon(color);
-        var tooltipText = $"IPv6 Watchdog: {stateLabel}";
+        var signalSummary = status.ModemSignal is { } sig
+            ? $" | {sig.NetworkType} {sig.SignalBars}/{sig.MaxSignalBars}"
+            : "";
+        var tooltipText = $"IPv6 Watchdog: {stateLabel}{signalSummary}";
         _notifyIcon.Text = tooltipText.Length > 63 ? tooltipText[..63] : tooltipText;
 
         _statusItem.Text = $"Status: {stateLabel}";
         _localIpItem.Text = $"IPv6 Local: {status.CurrentLocalIpv6 ?? "Nenhum"}";
+        _signalItem.Text = status.ModemSignal is { } s
+            ? $"Sinal {s.NetworkType}: {s.SignalBars}/{s.MaxSignalBars} | RSRP {s.Rsrp} | SINR {s.Sinr}"
+            : "Sinal 4G: Indisponível";
         _pauseResumeItem.Text = status.State == WatchdogHealthState.Paused
             ? "Retomar Monitoramento"
             : "Pausar Monitoramento";
@@ -164,7 +173,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        using var form = new SettingsForm(resp.Config);
+        using var form = new SettingsForm(resp.Config, async () =>
+        {
+            var r = await _pipeClient.SendAsync(new PipeRequest { Command = "RebootModem" });
+            return (r.Success, r.Message);
+        });
         if (form.ShowDialog() == DialogResult.OK)
         {
             var updateResp = await _pipeClient.SendAsync(new PipeRequest

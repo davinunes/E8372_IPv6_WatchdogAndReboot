@@ -136,6 +136,95 @@ public sealed class HuaweiModemClient
         }
     }
 
+    public async Task<ModemSignalInfo?> GetSignalInfoAsync(WatchdogConfig config, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(config.ModemBaseUrl))
+            return null;
+
+        var baseUri = new Uri(config.ModemBaseUrl.TrimEnd('/') + "/");
+        var cookieContainer = new CookieContainer();
+        using var handler = new HttpClientHandler
+        {
+            CookieContainer = cookieContainer,
+            UseCookies = true
+        };
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = baseUri,
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+
+        try
+        {
+            await client.GetAsync("html/index.html", ct);
+            var sesTokXml = await client.GetStringAsync("api/webserver/SesTokInfo", ct);
+            var sesTokDoc = XDocument.Parse(sesTokXml);
+            var sesInfo = sesTokDoc.Root?.Element("SesInfo")?.Value ?? "";
+            var tokInfo = sesTokDoc.Root?.Element("TokInfo")?.Value ?? "";
+
+            if (sesInfo.StartsWith("SessionID=", StringComparison.OrdinalIgnoreCase))
+            {
+                cookieContainer.Add(baseUri, new Cookie("SessionID", sesInfo["SessionID=".Length..], "/"));
+            }
+
+            using var statusReq = new HttpRequestMessage(HttpMethod.Get, "api/monitoring/status");
+            statusReq.Headers.TryAddWithoutValidation("__RequestVerificationToken", tokInfo);
+            using var statusResp = await client.SendAsync(statusReq, ct);
+            if (!statusResp.IsSuccessStatusCode)
+                return null;
+
+            var statusDoc = XDocument.Parse(await statusResp.Content.ReadAsStringAsync(ct));
+            var root = statusDoc.Root;
+            if (root is null)
+                return null;
+
+            _ = int.TryParse(root.Element("SignalIcon")?.Value, out var bars);
+            _ = int.TryParse(root.Element("maxsignal")?.Value, out var maxBars);
+            var connStatus = root.Element("ConnectionStatus")?.Value ?? "";
+            var netTypeCode = root.Element("CurrentNetworkType")?.Value ?? "";
+
+            var info = new ModemSignalInfo
+            {
+                SignalBars = bars,
+                MaxSignalBars = maxBars > 0 ? maxBars : 5,
+                IsConnected = connStatus == "901",
+                NetworkType = MapNetworkType(netTypeCode)
+            };
+
+            using var sigReq = new HttpRequestMessage(HttpMethod.Get, "api/device/signal");
+            sigReq.Headers.TryAddWithoutValidation("__RequestVerificationToken", tokInfo);
+            using var sigResp = await client.SendAsync(sigReq, ct);
+            if (sigResp.IsSuccessStatusCode)
+            {
+                var sigDoc = XDocument.Parse(await sigResp.Content.ReadAsStringAsync(ct));
+                var sigRoot = sigDoc.Root;
+                if (sigRoot is not null)
+                {
+                    info.Rsrp = sigRoot.Element("rsrp")?.Value ?? "";
+                    info.Rsrq = sigRoot.Element("rsrq")?.Value ?? "";
+                    info.Rssi = sigRoot.Element("rssi")?.Value ?? "";
+                    info.Sinr = sigRoot.Element("sinr")?.Value ?? "";
+                }
+            }
+
+            return info;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string MapNetworkType(string code) => code switch
+    {
+        "19" => "4G/LTE",
+        "101" => "4G+",
+        "9" or "10" => "HSPA+",
+        "4" or "5" or "6" or "7" => "3G",
+        "1" or "2" or "3" => "2G",
+        _ => string.IsNullOrEmpty(code) ? "Desconhecido" : $"Tipo {code}"
+    };
+
     private static string ComputeType4PasswordHash(string username, string password, string token)
     {
         var pwSha256B64 = Sha256HexLowerBase64(password);

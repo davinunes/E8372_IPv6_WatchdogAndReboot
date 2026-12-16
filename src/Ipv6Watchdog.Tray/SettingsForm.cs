@@ -22,11 +22,14 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _chkAdapterFallback = new() { Text = "Fallback: reiniciar adaptador de rede se HTTP falhar", AutoSize = true };
     private readonly TextBox _txtAdapterName = new();
 
+    private readonly Func<Task<(bool Success, string Message)>>? _onTestRebootAsync;
+
     public WatchdogConfig UpdatedConfig { get; private set; }
 
-    public SettingsForm(WatchdogConfig current)
+    public SettingsForm(WatchdogConfig current, Func<Task<(bool Success, string Message)>>? onTestRebootAsync = null)
     {
         UpdatedConfig = current.Clone();
+        _onTestRebootAsync = onTestRebootAsync;
 
         Text = "Configurações — IPv6 DDNS Watchdog";
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -79,10 +82,35 @@ internal sealed class SettingsForm : Form
 
         var btnSave = new Button { Text = "Salvar", DialogResult = DialogResult.None, Width = 95, Height = 30 };
         var btnCancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Width = 95, Height = 30 };
+        var btnTestReboot = new Button { Text = "Reiniciar Modem (Testar)", Width = 165, Height = 30, Enabled = _onTestRebootAsync is not null };
+
+        btnTestReboot.Click += async (_, _) =>
+        {
+            if (_onTestRebootAsync is null) return;
+            var confirm = MessageBox.Show(
+                "Isso irá enviar o comando de reboot HTTP para o modem Huawei agora (usando as configurações já salvas no serviço).\n\nDeseja continuar?",
+                "Testar Reboot do Modem",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (confirm != DialogResult.Yes) return;
+
+            btnTestReboot.Enabled = false;
+            try
+            {
+                var (ok, msg) = await _onTestRebootAsync();
+                MessageBox.Show(msg, ok ? "Reboot Enviado" : "Falha no Reboot", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnTestReboot.Enabled = true;
+            }
+        };
 
         btnSave.Click += OnSaveClick;
         btnPanel.Controls.Add(btnSave);
         btnPanel.Controls.Add(btnCancel);
+        btnPanel.Controls.Add(btnTestReboot);
 
         Controls.Add(layout);
         Controls.Add(btnPanel);

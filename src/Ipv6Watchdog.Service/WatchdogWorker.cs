@@ -30,6 +30,7 @@ public sealed class WatchdogWorker : BackgroundService
     private DateTimeOffset? _cooldownUntil;
     private string _lastMessage = "Inicializando serviço...";
     private bool? _googleDnsPingOk;
+    private ModemSignalInfo? _modemSignal;
     private bool _paused;
 
     public WatchdogWorker(
@@ -105,7 +106,13 @@ public sealed class WatchdogWorker : BackgroundService
 
     private async Task ExecuteProbeCycleAsync(WatchdogConfig cfg, CancellationToken ct)
     {
-        var result = await _probeService.ProbeAsync(cfg, ct);
+        var probeTask = _probeService.ProbeAsync(cfg, ct);
+        var signalTask = _modemClient.GetSignalInfoAsync(cfg, ct);
+
+        await Task.WhenAll(probeTask, signalTask);
+
+        var result = probeTask.Result;
+        var signal = signalTask.Result;
 
         int failuresAfterUpdate = 0;
         bool shouldReboot = false;
@@ -115,6 +122,7 @@ public sealed class WatchdogWorker : BackgroundService
             _lastCheckAt = DateTimeOffset.Now;
             _currentLocalIpv6 = result.LocalIpv6;
             _googleDnsPingOk = result.GoogleDnsPingOk;
+            _modemSignal = signal;
             _lastMessage = result.Message;
 
             if (result.IsSuccess)
@@ -306,6 +314,7 @@ public sealed class WatchdogWorker : BackgroundService
                 LastRebootAt = _lastRebootAt,
                 LastMessage = _lastMessage,
                 GoogleDnsPingOk = _googleDnsPingOk,
+                ModemSignal = _modemSignal,
                 RecentLogs = _recentLogs.ToList()
             };
         }

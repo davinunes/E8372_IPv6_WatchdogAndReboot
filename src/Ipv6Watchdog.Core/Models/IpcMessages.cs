@@ -11,6 +11,18 @@ public enum WatchdogHealthState
     Paused
 }
 
+public sealed class ModemSignalInfo
+{
+    public int SignalBars { get; set; }
+    public int MaxSignalBars { get; set; } = 5;
+    public string NetworkType { get; set; } = "";
+    public string Rsrp { get; set; } = "";
+    public string Rsrq { get; set; } = "";
+    public string Rssi { get; set; } = "";
+    public string Sinr { get; set; } = "";
+    public bool IsConnected { get; set; }
+}
+
 public sealed class WatchdogStatusDto
 {
     public WatchdogHealthState State { get; set; } = WatchdogHealthState.Starting;
@@ -23,6 +35,7 @@ public sealed class WatchdogStatusDto
     public DateTimeOffset? LastRebootAt { get; set; }
     public string LastMessage { get; set; } = "Inicializando...";
     public bool? GoogleDnsPingOk { get; set; }
+    public ModemSignalInfo? ModemSignal { get; set; }
     public List<string> RecentLogs { get; set; } = new();
 }
 
