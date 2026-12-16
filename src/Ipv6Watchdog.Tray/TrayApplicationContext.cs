@@ -205,7 +205,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        _logViewerForm = new LogViewerForm(_lastStatus?.RecentLogs ?? Array.Empty<string>());
+        _logViewerForm = new LogViewerForm(_lastStatus?.RecentLogs ?? new List<string>());
         _logViewerForm.Show();
     }
 

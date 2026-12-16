@@ -11,7 +11,10 @@ $ServiceOut = Join-Path $InstallDir "Service"
 $TrayOut    = Join-Path $InstallDir "Tray"
 
 dotnet publish "$RepoRoot\src\Ipv6Watchdog.Service\Ipv6Watchdog.Service.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $ServiceOut
+if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar Ipv6Watchdog.Service." }
+
 dotnet publish "$RepoRoot\src\Ipv6Watchdog.Tray\Ipv6Watchdog.Tray.csproj"       -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $TrayOut
+if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar Ipv6Watchdog.Tray." }
 
 $ServiceExe = Join-Path $ServiceOut "Ipv6Watchdog.Service.exe"
 $TrayExe    = Join-Path $TrayOut "Ipv6Watchdog.Tray.exe"

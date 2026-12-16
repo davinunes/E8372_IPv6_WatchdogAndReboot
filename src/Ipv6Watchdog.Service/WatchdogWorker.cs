@@ -213,7 +213,7 @@ public sealed class WatchdogWorker : BackgroundService
                     continue;
 
                 var request = JsonSerializer.Deserialize<PipeRequest>(line);
-                var response = await HandlePipeRequestAsync(request, ct);
+                var response = HandlePipeRequest(request, ct);
                 await writer.WriteLineAsync(JsonSerializer.Serialize(response));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -228,7 +228,7 @@ public sealed class WatchdogWorker : BackgroundService
         }
     }
 
-    private async Task<PipeResponse> HandlePipeRequestAsync(PipeRequest? request, CancellationToken ct)
+    private PipeResponse HandlePipeRequest(PipeRequest? request, CancellationToken ct)
     {
         if (request is null)
             return new PipeResponse { Success = false, Message = "Requisição inválida." };
