@@ -1,0 +1,18 @@
+{
+  "TargetIpv6": "2804:6368:c0:8::2",
+  "TargetPort": 3030,
+  "IntervalSeconds": 60,
+  "ConnectTimeoutMs": 3000,
+  "LocalIpv6Prefix": "2804:",
+  "MaxConsecutiveFailures": 5,
+  "PostRebootCooldownSeconds": 180,
+  "EnableGoogleDnsPingCheck": true,
+  "GoogleDnsIpv6": "2001:4860:4860::8888",
+  "PingTimeoutMs": 3000,
+  "ModemBaseUrl": "http://192.168.1.1",
+  "ModemUsername": "admin",
+  "ModemPassword": "SUA_SENHA_DO_MODEM_AQUI",
+  "EnableAdapterResetFallback": false,
+  "AdapterName": "",
+  "AdapterResetDelaySeconds": 5
+}
