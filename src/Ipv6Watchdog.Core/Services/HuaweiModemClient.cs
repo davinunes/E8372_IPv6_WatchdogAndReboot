@@ -136,10 +136,13 @@ public sealed class HuaweiModemClient
         }
     }
 
-    public async Task<ModemSignalInfo?> GetSignalInfoAsync(WatchdogConfig config, CancellationToken ct)
+    public async Task<(ModemSignalInfo? Signal, List<WifiHostInfo> WifiHosts)> GetTelemetryAsync(
+        WatchdogConfig config,
+        CancellationToken ct)
     {
+        var hosts = new List<WifiHostInfo>();
         if (string.IsNullOrWhiteSpace(config.ModemBaseUrl))
-            return null;
+            return (null, hosts);
 
         var baseUri = new Uri(config.ModemBaseUrl.TrimEnd('/') + "/");
         var cookieContainer = new CookieContainer();
@@ -171,15 +174,16 @@ public sealed class HuaweiModemClient
             statusReq.Headers.TryAddWithoutValidation("__RequestVerificationToken", tokInfo);
             using var statusResp = await client.SendAsync(statusReq, ct);
             if (!statusResp.IsSuccessStatusCode)
-                return null;
+                return (null, hosts);
 
             var statusDoc = XDocument.Parse(await statusResp.Content.ReadAsStringAsync(ct));
             var root = statusDoc.Root;
             if (root is null)
-                return null;
+                return (null, hosts);
 
             _ = int.TryParse(root.Element("SignalIcon")?.Value, out var bars);
             _ = int.TryParse(root.Element("maxsignal")?.Value, out var maxBars);
+            _ = int.TryParse(root.Element("CurrentWifiUser")?.Value, out var wifiUsers);
             var connStatus = root.Element("ConnectionStatus")?.Value ?? "";
             var netTypeCode = root.Element("CurrentNetworkType")?.Value ?? "";
 
@@ -187,6 +191,7 @@ public sealed class HuaweiModemClient
             {
                 SignalBars = bars,
                 MaxSignalBars = maxBars > 0 ? maxBars : 5,
+                CurrentWifiUsers = wifiUsers,
                 IsConnected = connStatus == "901",
                 NetworkType = MapNetworkType(netTypeCode)
             };
@@ -204,15 +209,60 @@ public sealed class HuaweiModemClient
                     info.Rsrq = sigRoot.Element("rsrq")?.Value ?? "";
                     info.Rssi = sigRoot.Element("rssi")?.Value ?? "";
                     info.Sinr = sigRoot.Element("sinr")?.Value ?? "";
+
+                    info.RssiDbm = ParseNumericSignal(info.Rssi);
+                    info.RsrpDbm = ParseNumericSignal(info.Rsrp);
+                    info.SinrDb = ParseNumericSignal(info.Sinr);
                 }
             }
 
-            return info;
+            // Só autentica e busca lista detalhada de clientes Wi-Fi se houver usuários conectados e senha configurada
+            if (wifiUsers > 0 && !string.IsNullOrWhiteSpace(config.ModemPassword) && !string.IsNullOrWhiteSpace(tokInfo))
+            {
+                var pwHash = ComputeType4PasswordHash(config.ModemUsername, config.ModemPassword, tokInfo);
+                var loginXml =
+                    $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                    $"<request><Username>{SecurityElementEscape(config.ModemUsername)}</Username>" +
+                    $"<Password>{pwHash}</Password><password_type>4</password_type></request>";
+
+                using var loginReq = new HttpRequestMessage(HttpMethod.Post, "api/user/login")
+                {
+                    Content = new StringContent(loginXml, Encoding.UTF8, "application/xml")
+                };
+                loginReq.Headers.TryAddWithoutValidation("__RequestVerificationToken", tokInfo);
+
+                using var loginResp = await client.SendAsync(loginReq, ct);
+                if (loginResp.IsSuccessStatusCode)
+                {
+                    var hostXml = await client.GetStringAsync("api/wlan/host-list", ct);
+                    var hostDoc = XDocument.Parse(hostXml);
+                    foreach (var h in hostDoc.Descendants("Host"))
+                    {
+                        _ = int.TryParse(h.Element("AssociatedTime")?.Value, out var assocSec);
+                        hosts.Add(new WifiHostInfo
+                        {
+                            MacAddress = h.Element("MacAddress")?.Value ?? "",
+                            IpAddress = h.Element("IpAddress")?.Value ?? "",
+                            HostName = h.Element("HostName")?.Value ?? "",
+                            AssociatedSeconds = assocSec
+                        });
+                    }
+                }
+            }
+
+            return (info, hosts);
         }
         catch
         {
-            return null;
+            return (null, hosts);
         }
+    }
+
+    private static int? ParseNumericSignal(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var clean = new string(raw.Where(c => char.IsDigit(c) || c == '-').ToArray());
+        return int.TryParse(clean, out var val) ? val : null;
     }
 
     private static string MapNetworkType(string code) => code switch

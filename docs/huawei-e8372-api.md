@@ -86,6 +86,13 @@ Principais campos retornados:
 - `<sinr>`: relação sinal-ruído (ex.: `17dB`)
 - `<pci>`, `<cell_id>`, `<mode>`: identificadores da célula e modo de operação
 
+### 3.3. Perfis de APN e Operadora (Autenticado)
+- `GET /api/dialup/profiles`: lista os perfis de APN (`<ApnName>`, `<Username>`, `<Password>`, `<ReadOnly>`, `<iptype>` onde `0`=IPv4, `1`=IPv6, `2`=IPv4+IPv6).
+- `GET /api/net/current-plmn`: operadora atual (`<FullName>`, `<Numeric>`).
+
+### 3.4. Clientes Wi-Fi Conectados (`GET /api/wlan/host-list`, Autenticado)
+Retorna `<Hosts>` com os dispositivos conectados no Wi-Fi do modem (`<MacAddress>`, `<IpAddress>`, `<HostName>`, `<AssociatedTime>`). Quando não há clientes conectados, retorna `<Hosts></Hosts>`.
+
 ---
 
 ## 4. Controle do Dispositivo (Autenticado)

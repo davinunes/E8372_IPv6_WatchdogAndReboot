@@ -18,6 +18,7 @@ public sealed class WatchdogWorker : BackgroundService
 
     private readonly object _stateLock = new();
     private readonly Queue<string> _recentLogs = new();
+    private readonly Queue<SignalSample> _signalHistory = new();
     private readonly SemaphoreSlim _triggerNowSignal = new(0, 1);
 
     private WatchdogConfig _config = new();
@@ -31,6 +32,7 @@ public sealed class WatchdogWorker : BackgroundService
     private string _lastMessage = "Inicializando serviço...";
     private bool? _googleDnsPingOk;
     private ModemSignalInfo? _modemSignal;
+    private List<WifiHostInfo> _wifiHosts = new();
     private bool _paused;
 
     public WatchdogWorker(
@@ -107,12 +109,12 @@ public sealed class WatchdogWorker : BackgroundService
     private async Task ExecuteProbeCycleAsync(WatchdogConfig cfg, CancellationToken ct)
     {
         var probeTask = _probeService.ProbeAsync(cfg, ct);
-        var signalTask = _modemClient.GetSignalInfoAsync(cfg, ct);
+        var telemetryTask = _modemClient.GetTelemetryAsync(cfg, ct);
 
-        await Task.WhenAll(probeTask, signalTask);
+        await Task.WhenAll(probeTask, telemetryTask);
 
         var result = probeTask.Result;
-        var signal = signalTask.Result;
+        var (signal, wifiHosts) = telemetryTask.Result;
 
         int failuresAfterUpdate = 0;
         bool shouldReboot = false;
@@ -123,7 +125,21 @@ public sealed class WatchdogWorker : BackgroundService
             _currentLocalIpv6 = result.LocalIpv6;
             _googleDnsPingOk = result.GoogleDnsPingOk;
             _modemSignal = signal;
+            _wifiHosts = wifiHosts;
             _lastMessage = result.Message;
+
+            if (signal is not null)
+            {
+                _signalHistory.Enqueue(new SignalSample
+                {
+                    Timestamp = DateTimeOffset.Now,
+                    RssiDbm = signal.RssiDbm,
+                    RsrpDbm = signal.RsrpDbm,
+                    SinrDb = signal.SinrDb
+                });
+                while (_signalHistory.Count > 60)
+                    _signalHistory.Dequeue();
+            }
 
             if (result.IsSuccess)
             {
@@ -315,6 +331,8 @@ public sealed class WatchdogWorker : BackgroundService
                 LastMessage = _lastMessage,
                 GoogleDnsPingOk = _googleDnsPingOk,
                 ModemSignal = _modemSignal,
+                SignalHistory = _signalHistory.ToList(),
+                WifiHosts = _wifiHosts.ToList(),
                 RecentLogs = _recentLogs.ToList()
             };
         }

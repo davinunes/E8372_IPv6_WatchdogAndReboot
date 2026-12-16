@@ -13,6 +13,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _statusItem = new("Status: Conectando ao serviço...") { Enabled = false };
     private readonly ToolStripMenuItem _localIpItem = new("IPv6 Local: -") { Enabled = false };
     private readonly ToolStripMenuItem _signalItem = new("Sinal 4G: -") { Enabled = false };
+    private readonly ToolStripMenuItem _wifiUsersItem = new("Clientes Wi-Fi: -") { Enabled = false };
     private readonly ToolStripMenuItem _pauseResumeItem = new("Pausar Monitoramento");
 
     private WatchdogStatusDto? _lastStatus;
@@ -26,6 +27,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(_statusItem);
         menu.Items.Add(_localIpItem);
         menu.Items.Add(_signalItem);
+        menu.Items.Add(_wifiUsersItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Testar Agora", null, async (_, _) => await SendCommandAsync("TestNow"));
         menu.Items.Add("Reiniciar Modem Agora", null, async (_, _) => await ConfirmAndRebootAsync());
@@ -33,7 +35,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _pauseResumeItem.Click += async (_, _) => await TogglePauseAsync();
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Configurações...", null, async (_, _) => await OpenSettingsAsync());
-        menu.Items.Add("Ver Logs...", null, (_, _) => OpenLogs());
+        menu.Items.Add("Sinal, Wi-Fi & Logs...", null, (_, _) => OpenLogs());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Sair do Tray", null, (_, _) => ExitApplication());
 
@@ -63,6 +65,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _statusItem.Text = "Status: Serviço offline";
             _localIpItem.Text = "IPv6 Local: -";
             _signalItem.Text = "Sinal 4G: -";
+            _wifiUsersItem.Text = "Clientes Wi-Fi: -";
 
             if (!_serviceOfflineNotified)
             {
@@ -100,15 +103,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _statusItem.Text = $"Status: {stateLabel}";
         _localIpItem.Text = $"IPv6 Local: {status.CurrentLocalIpv6 ?? "Nenhum"}";
         _signalItem.Text = status.ModemSignal is { } s
-            ? $"Sinal {s.NetworkType}: {s.SignalBars}/{s.MaxSignalBars} | RSRP {s.Rsrp} | SINR {s.Sinr}"
+            ? $"Sinal {s.NetworkType}: {s.SignalBars}/{s.MaxSignalBars} | RSSI {s.Rssi} | SINR {s.Sinr}"
             : "Sinal 4G: Indisponível";
+        _wifiUsersItem.Text = status.ModemSignal is { } ws
+            ? $"Clientes Wi-Fi: {ws.CurrentWifiUsers}"
+            : "Clientes Wi-Fi: -";
         _pauseResumeItem.Text = status.State == WatchdogHealthState.Paused
             ? "Retomar Monitoramento"
             : "Pausar Monitoramento";
 
         if (_logViewerForm is { IsDisposed: false })
         {
-            _logViewerForm.UpdateLogs(status.RecentLogs);
+            _logViewerForm.UpdateStatus(status);
         }
 
         if (_lastNotifiedState != status.State)
@@ -205,7 +211,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        _logViewerForm = new LogViewerForm(_lastStatus?.RecentLogs ?? new List<string>());
+        _logViewerForm = new LogViewerForm(_lastStatus);
         _logViewerForm.Show();
     }
 

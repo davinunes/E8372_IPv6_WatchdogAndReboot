@@ -11,6 +11,22 @@ public enum WatchdogHealthState
     Paused
 }
 
+public sealed class WifiHostInfo
+{
+    public string MacAddress { get; set; } = "";
+    public string IpAddress { get; set; } = "";
+    public string HostName { get; set; } = "";
+    public int AssociatedSeconds { get; set; }
+}
+
+public sealed class SignalSample
+{
+    public DateTimeOffset Timestamp { get; set; }
+    public int? RssiDbm { get; set; }
+    public int? RsrpDbm { get; set; }
+    public int? SinrDb { get; set; }
+}
+
 public sealed class ModemSignalInfo
 {
     public int SignalBars { get; set; }
@@ -20,6 +36,10 @@ public sealed class ModemSignalInfo
     public string Rsrq { get; set; } = "";
     public string Rssi { get; set; } = "";
     public string Sinr { get; set; } = "";
+    public int? RssiDbm { get; set; }
+    public int? RsrpDbm { get; set; }
+    public int? SinrDb { get; set; }
+    public int CurrentWifiUsers { get; set; }
     public bool IsConnected { get; set; }
 }
 
@@ -36,6 +56,8 @@ public sealed class WatchdogStatusDto
     public string LastMessage { get; set; } = "Inicializando...";
     public bool? GoogleDnsPingOk { get; set; }
     public ModemSignalInfo? ModemSignal { get; set; }
+    public List<SignalSample> SignalHistory { get; set; } = new();
+    public List<WifiHostInfo> WifiHosts { get; set; } = new();
     public List<string> RecentLogs { get; set; } = new();
 }
 
